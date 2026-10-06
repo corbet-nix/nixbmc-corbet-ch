@@ -29,7 +29,12 @@
 # into trying to set it. `assertions` is stubbed on the Arch side because a real system-manager
 # tree provides it itself, the same convention nixarch's and nixremote's own checks/default.nix
 # already stub it under.
-{ pkgs, lib, nixosModule, archModule }:
+{
+  pkgs,
+  lib,
+  nixosModule,
+  archModule,
+}:
 let
   nixosStub = {
     options.environment.systemPackages = lib.mkOption {
@@ -86,7 +91,8 @@ let
       "expected environment.systemPackages == [] and boot.kernelModules == [] with nixbmc left entirely unconfigured"
     )
 
-    (check "nixos: nixbmc.enable = true with both tools left at their false default installs and loads nothing"
+    (check
+      "nixos: nixbmc.enable = true with both tools left at their false default installs and loads nothing"
       (
         let
           c = evalNixos { enable = true; };
@@ -107,7 +113,8 @@ let
     )
 
     # ── ipmitool, in-band (default): package + BOTH kernel modules, nothing flashrom-shaped ──
-    (check "nixos: ipmitool.enable (inBand default true) installs ipmitool and loads exactly ipmi_devintf + ipmi_si"
+    (check
+      "nixos: ipmitool.enable (inBand default true) installs ipmitool and loads exactly ipmi_devintf + ipmi_si"
       (
         let
           c = evalNixos {
@@ -115,20 +122,34 @@ let
             ipmitool.enable = true;
           };
         in
-        c.environment.systemPackages == [ pkgs.ipmitool ] && c.boot.kernelModules == [ "ipmi_devintf" "ipmi_si" ]
+        c.environment.systemPackages == [ pkgs.ipmitool ]
+        &&
+          c.boot.kernelModules == [
+            "ipmi_devintf"
+            "ipmi_si"
+          ]
       )
       "expected systemPackages == [ipmitool] and kernelModules == [ipmi_devintf ipmi_si] with only ipmitool.enable set (inBand left at its default)"
     )
 
-    (check "nixos: ipmitool.enable with inBand explicitly true still loads exactly ipmi_devintf + ipmi_si (regression guard on the default)"
+    (check
+      "nixos: ipmitool.enable with inBand explicitly true still loads exactly ipmi_devintf + ipmi_si (regression guard on the default)"
       (
         let
           c = evalNixos {
             enable = true;
-            ipmitool = { enable = true; inBand = true; };
+            ipmitool = {
+              enable = true;
+              inBand = true;
+            };
           };
         in
-        c.environment.systemPackages == [ pkgs.ipmitool ] && c.boot.kernelModules == [ "ipmi_devintf" "ipmi_si" ]
+        c.environment.systemPackages == [ pkgs.ipmitool ]
+        &&
+          c.boot.kernelModules == [
+            "ipmi_devintf"
+            "ipmi_si"
+          ]
       )
       "an explicit inBand = true must behave identically to the implicit default -- same packages, same kernel modules"
     )
@@ -139,7 +160,10 @@ let
         let
           c = evalNixos {
             enable = true;
-            ipmitool = { enable = true; inBand = false; };
+            ipmitool = {
+              enable = true;
+              inBand = false;
+            };
           };
         in
         c.environment.systemPackages == [ pkgs.ipmitool ] && c.boot.kernelModules == [ ]
@@ -171,26 +195,46 @@ let
             flashrom.enable = true;
           };
         in
-        c.environment.systemPackages == [ pkgs.ipmitool pkgs.flashrom ] && c.boot.kernelModules == [ "ipmi_devintf" "ipmi_si" ]
+        c.environment.systemPackages == [
+          pkgs.ipmitool
+          pkgs.flashrom
+        ]
+        &&
+          c.boot.kernelModules == [
+            "ipmi_devintf"
+            "ipmi_si"
+          ]
       )
       "expected both packages present, in ipmitool-then-flashrom option-declaration order, and kernelModules unaffected by flashrom.enable"
     )
 
     # ── archPackages: the platform-neutral output both backends can read ────────────────────
-    (check "archPackages is empty when the module is disabled"
-      ((evalNixos { }).nixbmc.archPackages == [ ])
-      "expected nixbmc.archPackages == [] with nixbmc left entirely unconfigured"
-    )
+    (check "archPackages is empty when the module is disabled" (
+      (evalNixos { }).nixbmc.archPackages == [ ]
+    ) "expected nixbmc.archPackages == [] with nixbmc left entirely unconfigured")
 
-    (check "archPackages contains ipmitool when ipmitool.enable is set"
-      ((evalNixos { enable = true; ipmitool.enable = true; }).nixbmc.archPackages == [ "ipmitool" ])
-      "expected nixbmc.archPackages == [\"ipmitool\"] with only ipmitool.enable set"
-    )
+    (check "archPackages contains ipmitool when ipmitool.enable is set" (
+      (evalNixos {
+        enable = true;
+        ipmitool.enable = true;
+      }).nixbmc.archPackages == [ "ipmitool" ]
+    ) "expected nixbmc.archPackages == [\"ipmitool\"] with only ipmitool.enable set")
 
     (check "archPackages contains flashrom when flashrom.enable is set, and both when both are"
       (
-        (evalNixos { enable = true; flashrom.enable = true; }).nixbmc.archPackages == [ "flashrom" ]
-        && (evalNixos { enable = true; ipmitool.enable = true; flashrom.enable = true; }).nixbmc.archPackages == [ "ipmitool" "flashrom" ]
+        (evalNixos {
+          enable = true;
+          flashrom.enable = true;
+        }).nixbmc.archPackages == [ "flashrom" ]
+        &&
+          (evalNixos {
+            enable = true;
+            ipmitool.enable = true;
+            flashrom.enable = true;
+          }).nixbmc.archPackages == [
+            "ipmitool"
+            "flashrom"
+          ]
       )
       "expected [\"flashrom\"] with only flashrom.enable set, and [\"ipmitool\" \"flashrom\"] with both -- inBand plays no part in archPackages either way"
     )
@@ -198,7 +242,12 @@ let
     (check "aurPackages is always empty -- ipmitool and flashrom are both official-repo, never AUR-only"
       (
         (evalNixos { }).nixbmc.aurPackages == [ ]
-        && (evalNixos { enable = true; ipmitool.enable = true; flashrom.enable = true; }).nixbmc.aurPackages == [ ]
+        &&
+          (evalNixos {
+            enable = true;
+            ipmitool.enable = true;
+            flashrom.enable = true;
+          }).nixbmc.aurPackages == [ ]
       )
       "nixbmc.aurPackages must stay [] regardless of what's enabled -- it exists only for shape-consistency with nixdev/nixoffice"
     )
@@ -214,37 +263,53 @@ let
       "expected zero failed assertions and nixbmc.archPackages == [] with nixbmc left entirely unconfigured"
     )
 
-    (check "arch: ipmitool.enable with inBand left at its true default raises exactly one failed assertion"
+    (check
+      "arch: ipmitool.enable with inBand left at its true default raises exactly one failed assertion"
       (
         let
-          c = evalArch { enable = true; ipmitool.enable = true; };
+          c = evalArch {
+            enable = true;
+            ipmitool.enable = true;
+          };
         in
         lib.length (failedAssertionMessages c) == 1
       )
       "inBand = true (the default) cannot be honoured on a plane with no boot.kernelModules -- this must be a loud eval-time assertion failure, not a silent no-op"
     )
 
-    (check "arch: ipmitool.enable with inBand = false raises no assertion and publishes archPackages == [ipmitool]"
+    (check
+      "arch: ipmitool.enable with inBand = false raises no assertion and publishes archPackages == [ipmitool]"
       (
         let
-          c = evalArch { enable = true; ipmitool = { enable = true; inBand = false; }; };
+          c = evalArch {
+            enable = true;
+            ipmitool = {
+              enable = true;
+              inBand = false;
+            };
+          };
         in
         failedAssertionMessages c == [ ] && c.nixbmc.archPackages == [ "ipmitool" ]
       )
       "an out-of-band-only client is a valid shape on this backend -- expected zero failed assertions and archPackages == [\"ipmitool\"]"
     )
 
-    (check "arch: flashrom.enable alone raises no assertion (the inBand assertion is gated on ipmitool.enable too) and publishes archPackages == [flashrom]"
+    (check
+      "arch: flashrom.enable alone raises no assertion (the inBand assertion is gated on ipmitool.enable too) and publishes archPackages == [flashrom]"
       (
         let
-          c = evalArch { enable = true; flashrom.enable = true; };
+          c = evalArch {
+            enable = true;
+            flashrom.enable = true;
+          };
         in
         failedAssertionMessages c == [ ] && c.nixbmc.archPackages == [ "flashrom" ]
       )
       "flashrom never loads a kernel module on any backend, so it must never trip the ipmitool-only inBand assertion, and it must still publish archPackages"
     )
 
-    (check "arch: nixbmc.enable = false with ipmitool.enable = true (top-level gate off) raises no assertion"
+    (check
+      "arch: nixbmc.enable = false with ipmitool.enable = true (top-level gate off) raises no assertion"
       (
         let
           c = evalArch { ipmitool.enable = true; };

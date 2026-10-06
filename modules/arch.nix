@@ -16,9 +16,10 @@
 # cannot load ipmi_devintf/ipmi_si, so leaving the in-band default untouched would claim a
 # local-BMC interface this plane can never provide, with no error and no visible symptom either
 # -- the "ipmitool.enable = true installs ipmitool" contract every other option here upholds.
-{ config
-, lib
-, ...
+{
+  config,
+  lib,
+  ...
 }:
 let
   cfg = config.nixbmc;

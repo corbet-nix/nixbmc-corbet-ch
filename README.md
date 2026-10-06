@@ -28,7 +28,7 @@ genuinely different concern regardless of `inBand`, and this module does not att
 ```nix
 # flake.nix (consumer side)
 {
-  inputs.nixbmc.url = "github:corbet-nix/nixbmc-corbet-ch";
+  inputs.nixbmc.url = "git+https://git.corbet.ch/corbet-nix/nixbmc-corbet-ch?allRefs=1";
 
   outputs = { self, nixpkgs, nixbmc, ... }: {
     # A host with its own local BMC:
@@ -149,7 +149,8 @@ option surface, `modules/nixos.nix` and `modules/arch.nix` the two backends), pr
 directions on both backends (enabled produces exactly the expected packages + kernel modules
 or archPackages entries; disabled produces nothing; a shape the current backend cannot satisfy
 raises an eval-time assertion rather than silently doing nothing) in `checks/default.nix`, run
-under `nix flake check`.
+under `nix flake check --no-build` (every assertion forced at evaluation; no
+build/VM checks in this repo).
 
 - [x] `nixosModules.nixbmc` (`modules/nixbmc.nix`) / `.default` (`modules/nixos.nix`)
 - [x] `systemManagerModules.nixbmc` / `.default` (`modules/arch.nix`)
@@ -239,7 +240,6 @@ for v1 — display + input is the actual ask.
 | `modules/arch.nix` | Arch/system-manager backend — publishes `archPackages`/`aurPackages` for a consumer's own reconciler; asserts at eval time if `ipmitool.inBand` is left `true` on a plane with no `boot.kernelModules`. |
 | `checks/default.nix` | Eval-time proof of the `nixbmc.*` option surface, both directions, both backends. Covers `nixbmc.*` only — the codec has no tests. |
 | `client/codec/` | Clean-room JS port of the ASPEED KVM video codec (VQ + JPEG + RC4 + YUV→BGR), pre-alpha — see "Status" for its defects. No transport, session, render or input layer exists yet. |
-| `experiments/` | Throwaway trials — see [`experiments/README.md`](experiments/README.md). |
 | `studies/` | Written-up findings — see [`studies/README.md`](studies/README.md). |
 
 ## Related projects

@@ -5,10 +5,11 @@
 # boot.kernelModules. The one backend that CAN reach boot.kernelModules at all; system-manager
 # (modules/arch.nix) has no such option, which is the entire reason this repo is split into
 # three files instead of one -- see modules/nixbmc.nix's own header.
-{ config
-, lib
-, pkgs
-, ...
+{
+  config,
+  lib,
+  pkgs,
+  ...
 }:
 let
   cfg = config.nixbmc;
@@ -18,8 +19,7 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages =
-      lib.optional cfg.ipmitool.enable pkgs.ipmitool
-      ++ lib.optional cfg.flashrom.enable pkgs.flashrom;
+      lib.optional cfg.ipmitool.enable pkgs.ipmitool ++ lib.optional cfg.flashrom.enable pkgs.flashrom;
 
     # `ipmi_devintf` and `ipmi_si` are pulled in explicitly rather than left to autoload: on a
     # board where the kernel already autoloads them this is a harmless no-op, but /dev/ipmi0 is

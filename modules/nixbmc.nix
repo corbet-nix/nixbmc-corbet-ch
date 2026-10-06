@@ -29,9 +29,10 @@
 # One option per tool, for the identical reason at a smaller scale: `ipmitool.enable` and
 # `flashrom.enable` are independent, so a host that only ever wants `ipmitool dcmi power
 # reading` gets no flashrom binary it never asked for, and vice versa.
-{ config
-, lib
-, ...
+{
+  config,
+  lib,
+  ...
 }:
 let
   cfg = config.nixbmc;
