@@ -162,13 +162,13 @@ build/VM checks in this repo).
 - [ ] Redfish/remote-BMC leg (out of scope for this module; a genuinely separate concern —
   see "BMC access" above)
 
-**The browser KVM viewer is pre-alpha.** The codec is written — `client/codec/`, a clean-room
+**The browser KVM viewer is pre-alpha.** The codec is written — `cspd:client/codec/`, a clean-room
 port of the ASPEED VQ + JPEG + RC4 + YUV path — and its JPEG path decodes a real frame. No other
 layer of the client exists.
 
 | Layer | State |
 |---|---|
-| Codec (`client/codec/`, 10 files) | Written; JPEG path decodes. See the defects below |
+| Codec (`cspd:client/codec/`, 10 files) | Written; JPEG path decodes. See the defects below |
 | IVTP framing / WebSocket transport | Not written |
 | `POST /api/session` handshake | Not written |
 | Canvas render loop | Not written |
@@ -179,14 +179,14 @@ layer of the client exists.
 Known defects in the codec. **None of these are gated on the open questions** — the codec is pure
 client-side and can be fixed and tested without settling where anything runs:
 
-- **VQ writes the 4:4:4 tile layout while decoding 4:2:0.** `client/codec/vq.js` fills
+- **VQ writes the 4:4:4 tile layout while decoding 4:2:0.** `cspd:client/codec/vq.js` fills
   `st.yuvTile` at offsets 0/64/128 for 64 pixels, which is the 4:4:4 shape. The 4:2:0 path in
-  `client/codec/yuv.js` reads four luma blocks at 0–255, Cb at 256–319 and Cr at 320–383 — so
+  `cspd:client/codec/yuv.js` reads four luma blocks at 0–255, Cb at 256–319 and Cr at 320–383 — so
   luma blocks 1 and 2 receive the Cb and Cr values *as luma*, while luma block 3 and both chroma
   blocks keep whatever the previous tile left behind. This hits macro-block codes 5/6/7/13/14/15,
   the cheap flat-tile path a text console is mostly made of.
 - **The resolution guard rejects the resolution that actually works.** `MAX_RESOLUTION` in
-  `client/codec/decoder.js` is 1500, and `decodeFrame` takes `destX`/`destY` as the full frame
+  `cspd:client/codec/decoder.js` is 1500, and `decodeFrame` takes `destX`/`destY` as the full frame
   geometry, so both 1600x1200 and 1920x1200 throw.
   [`studies/ast2500-display-and-capture-ceilings.md`](studies/ast2500-display-and-capture-ceilings.md)
   establishes 1920x1200 as both the hardware ceiling and the one mode a headless AST board
@@ -239,7 +239,7 @@ for v1 — display + input is the actual ask.
 | `modules/nixos.nix` | NixOS backend — `environment.systemPackages` + `boot.kernelModules` (the latter gated on `ipmitool.inBand`). |
 | `modules/arch.nix` | Arch/system-manager backend — publishes `archPackages`/`aurPackages` for a consumer's own reconciler; asserts at eval time if `ipmitool.inBand` is left `true` on a plane with no `boot.kernelModules`. |
 | `checks/default.nix` | Eval-time proof of the `nixbmc.*` option surface, both directions, both backends. Covers `nixbmc.*` only — the codec has no tests. |
-| `client/codec/` | Clean-room JS port of the ASPEED KVM video codec (VQ + JPEG + RC4 + YUV→BGR), pre-alpha — see "Status" for its defects. No transport, session, render or input layer exists yet. |
+| `cspd:client/codec/` | Clean-room JS port of the ASPEED KVM video codec (VQ + JPEG + RC4 + YUV→BGR), pre-alpha — see "Status" for its defects. No transport, session, render or input layer exists yet. |
 | `studies/` | Written-up findings — see [`studies/README.md`](studies/README.md). |
 
 ## Related projects

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 {
-  description = "nixbmc — baseboard management controller (BMC) access, installed declaratively: ipmitool (in-band against this host's own BMC, the default, or an out-of-band-only client of a different machine's BMC with no kernel module) and/or flashrom, on NixOS and Arch/system-manager alike. No BMC IP, no credentials, no Redfish/remote client baked in, ever — an out-of-band caller supplies -H/-U/-P itself; not a virtual-media implementation. The clean-room browser-native KVM viewer for AMI MegaRAC-family BMCs (replacing the flaky bundled H5Viewer) is a separate, pre-alpha concern living in this same repo: its codec is written, every other client layer and the proxy are not — see README.md's Status.";
+  description = "nixbmc — baseboard management controller (BMC) access, installed declaratively: ipmitool (in-band against this host's own BMC, the default, or an out-of-band-only client of a different machine's BMC with no kernel module) and/or flashrom, on NixOS and Arch/system-manager alike. No BMC IP, no credentials, no Redfish/remote client baked in, ever — an out-of-band caller supplies -H/-U/-P itself; not a virtual-media implementation. The clean-room browser-native KVM viewer for AMI MegaRAC-family BMCs (replacing the flaky bundled H5Viewer) is a separate, pre-alpha concern living in corbet-libre/cspd (this flake consumes it as an input): its codec is written, every other client layer and the proxy are not — see README.md's Status.";
 
   inputs = {
     # nixpkgs is a CHECKS-ONLY dependency: `checks/` borrows its `lib` and a per-system `pkgs`
@@ -9,10 +9,21 @@
     # consumer importing `nixosModules.default` never ends up with two nixpkgs in its closure
     # because of this flake.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # The browser KVM viewer client (codec) lives in its own repository; this flake only
+    # packages it for deployment.
+    cspd = {
+      url = "git+https://forge.corbet.ch/corbet-libre/cspd.git";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      cspd,
+    }:
     let
       lib = nixpkgs.lib;
       supportedSystems = [
@@ -41,6 +52,10 @@
       # override.
       systemManagerModules.nixbmc = ./modules/arch.nix;
       systemManagerModules.default = ./modules/arch.nix;
+
+      packages = forAllSystems (system: {
+        inherit (cspd.packages.${system}) cspd-codec;
+      });
 
       checks = forAllSystems (
         system:
