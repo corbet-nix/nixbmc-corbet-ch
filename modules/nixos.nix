@@ -15,7 +15,10 @@ let
   cfg = config.nixbmc;
 in
 {
-  imports = [ ./nixbmc.nix ];
+  imports = [
+    ./nixbmc.nix
+    ./ipmi-metrics.nix
+  ];
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages =

@@ -33,6 +33,7 @@
   pkgs,
   lib,
   nixosModule,
+  ipmiMetricsModule,
   archModule,
 }:
 let
@@ -43,6 +44,14 @@ let
     };
     options.boot.kernelModules = lib.mkOption {
       type = lib.types.listOf lib.types.str;
+      default = [ ];
+    };
+    options.systemd.services = lib.mkOption {
+      type = lib.types.attrsOf lib.types.attrs;
+      default = { };
+    };
+    options.assertions = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
       default = [ ];
     };
   };
@@ -86,9 +95,12 @@ let
         let
           c = evalNixos { };
         in
-        c.environment.systemPackages == [ ] && c.boot.kernelModules == [ ]
+        c.environment.systemPackages == [ ]
+        && c.boot.kernelModules == [ ]
+        && c.systemd.services == { }
+        && failedAssertionMessages c == [ ]
       )
-      "expected environment.systemPackages == [] and boot.kernelModules == [] with nixbmc left entirely unconfigured"
+      "expected environment.systemPackages == [], boot.kernelModules == [], systemd.services == {} and no failed assertions with nixbmc left entirely unconfigured"
     )
 
     (check
@@ -322,6 +334,232 @@ let
 
   failed = builtins.filter (r: !r.ok) results;
   report = lib.concatMapStringsSep "\n" (r: "  - ${r.name}: ${r.detail}") failed;
+
+  # ── ipmi-metrics-tests: nixbmc.ipmiMetrics, standalone and via the default ──────
+  # Composed against the same hand-written NixOS stub as above (which now also
+  # declares systemd.services and assertions). The Arch backend is exercised
+  # through evalArch to prove it never gains a systemd.services write.
+
+  evalStandalone =
+    settings:
+    (lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [
+        nixosStub
+        ipmiMetricsModule
+        { nixbmc.ipmiMetrics = settings; }
+      ];
+    }).config;
+
+  evalViaDefault =
+    settings:
+    (lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [
+        nixosStub
+        nixosModule
+        { nixbmc = settings; }
+      ];
+    }).config;
+
+  stubScript = pkgs.writeText "stub-ipmi-metrics.sh" "exit 0\n";
+  stubPkg = pkgs.writeShellScriptBin "stub-cbmc" "exit 0";
+
+  ipmiResults = [
+    # 1. Standalone disabled by default: no service, no failed assertions.
+    (check "ipmi-metrics: standalone module is disabled by default: no unit, no failed assertions"
+      (
+        let
+          c = evalStandalone { };
+        in
+        c.systemd.services == { } && failedAssertionMessages c == [ ]
+      )
+      "expected systemd.services == {} and zero failed assertions with nixbmc.ipmiMetrics left unconfigured"
+    )
+
+    # 2. Enabled with neither package nor script: exactly one failed assertion.
+    (check "ipmi-metrics: enabled with neither package nor script fails exactly one assertion" (
+      let
+        c = evalStandalone { enable = true; };
+      in
+      lib.length (failedAssertionMessages c) == 1
+    ) "expected exactly one failed assertion when enabled with neither package nor script set")
+
+    # 3. Enabled with both package and script: exactly one failed assertion.
+    (check "ipmi-metrics: enabled with both package and script fails exactly one assertion" (
+      let
+        c = evalStandalone {
+          enable = true;
+          package = stubPkg;
+          script = stubScript;
+        };
+      in
+      lib.length (failedAssertionMessages c) == 1
+    ) "expected exactly one failed assertion when both package and script are set")
+
+    # 4. Enabled with a relative textfileDir (and a valid script): exactly one.
+    (check "ipmi-metrics: a relative textfileDir fails exactly one assertion" (
+      let
+        c = evalStandalone {
+          enable = true;
+          script = stubScript;
+          textfileDir = "relative/path";
+        };
+      in
+      lib.length (failedAssertionMessages c) == 1
+    ) "expected exactly one failed assertion for textfileDir = \"relative/path\"")
+
+    # 5. Script mode: exact unit shape and ExecStart tail.
+    (check "ipmi-metrics: script mode writes the exact unit with the loop ExecStart"
+      (
+        let
+          c = evalStandalone {
+            enable = true;
+            script = stubScript;
+          };
+          u = c.systemd.services.ipmi-metrics;
+        in
+        failedAssertionMessages c == [ ]
+        && c.systemd.services ? ipmi-metrics
+        && u.description == "BMC sensors and event-log fill level as textfile metrics"
+        && u.wantedBy == [ "multi-user.target" ]
+        && u.after == [ "systemd-tmpfiles-setup.service" ]
+        && u.unitConfig.ConditionPathIsDirectory == "/var/lib/node-exporter-textfile"
+        && u.path == [ ]
+        && u.serviceConfig.Restart == "always"
+        && u.serviceConfig.RestartSec == 30
+        && u.serviceConfig.Nice == 10
+        && u.serviceConfig.ProtectSystem == "strict"
+        && u.serviceConfig.ReadWritePaths == [ "/var/lib/node-exporter-textfile" ]
+        && u.serviceConfig.ProtectHome == true
+        && u.serviceConfig.PrivateTmp == true
+        && u.serviceConfig.NoNewPrivileges == true
+        && lib.hasSuffix " loop /var/lib/node-exporter-textfile 60" u.serviceConfig.ExecStart
+      )
+      "expected zero failed assertions and the exact ipmi-metrics unit (description, wantedBy, after, ConditionPathIsDirectory, empty path, always/30/10/strict sandbox) with ExecStart ending in loop /var/lib/node-exporter-textfile 60 in script mode"
+    )
+
+    # 6. Package mode, default subcommand: ipmitool on path, exact ExecStart.
+    (check "ipmi-metrics: package mode puts ipmitool on path and builds the metrics loop ExecStart"
+      (
+        let
+          c = evalStandalone {
+            enable = true;
+            package = stubPkg;
+          };
+          u = c.systemd.services.ipmi-metrics;
+        in
+        failedAssertionMessages c == [ ]
+        && u.path == [ pkgs.ipmitool ]
+        &&
+          u.serviceConfig.ExecStart == lib.concatMapStringsSep " " lib.escapeShellArg [
+            (lib.getExe stubPkg)
+            "metrics"
+            "loop"
+            "/var/lib/node-exporter-textfile"
+            "60"
+          ]
+      )
+      "expected zero failed assertions, path == [ipmitool], and ExecStart == <exe> 'metrics' 'loop' '/var/lib/node-exporter-textfile' '60' with the default subcommand"
+    )
+
+    # 7. Package mode, custom values: no empty subcommand token.
+    (check "ipmi-metrics: package mode honours custom subcommand, dir, interval, restartSec and nice"
+      (
+        let
+          c = evalStandalone {
+            enable = true;
+            package = stubPkg;
+            subcommand = [ ];
+            textfileDir = "/run/metrics";
+            intervalSeconds = 15;
+            restartSec = 5;
+            nice = 5;
+          };
+          u = c.systemd.services.ipmi-metrics;
+        in
+        failedAssertionMessages c == [ ]
+        && !lib.hasInfix "''" u.serviceConfig.ExecStart
+        &&
+          u.serviceConfig.ExecStart == lib.concatMapStringsSep " " lib.escapeShellArg [
+            (lib.getExe stubPkg)
+            "loop"
+            "/run/metrics"
+            "15"
+          ]
+        && u.unitConfig.ConditionPathIsDirectory == "/run/metrics"
+        && u.serviceConfig.ReadWritePaths == [ "/run/metrics" ]
+        && u.serviceConfig.RestartSec == 5
+        && u.serviceConfig.Nice == 5
+      )
+      "expected ExecStart == <exe> 'loop' '/run/metrics' '15' (no empty subcommand token), ConditionPathIsDirectory and ReadWritePaths == /run/metrics, RestartSec == 5 and Nice == 5"
+    )
+
+    # 8a. Via nixosModules.default with the top-level gate off: still works,
+    # proving ipmiMetrics.enable is independent of nixbmc.enable.
+    (check "ipmi-metrics: via nixosModules.default it works with nixbmc.enable = false"
+      (
+        let
+          c = evalViaDefault {
+            enable = false;
+            ipmiMetrics = {
+              enable = true;
+              script = stubScript;
+            };
+          };
+          u = c.systemd.services.ipmi-metrics;
+        in
+        failedAssertionMessages c == [ ]
+        && c.systemd.services ? ipmi-metrics
+        && lib.hasSuffix " loop /var/lib/node-exporter-textfile 60" u.serviceConfig.ExecStart
+      )
+      "expected the ipmi-metrics unit to appear via nixosModules.default even with nixbmc.enable = false -- the two gates are independent"
+    )
+
+    # 8b. Via nixosModules.default with the top-level gate on: identical unit.
+    (check "ipmi-metrics: via nixosModules.default it works identically with nixbmc.enable = true" (
+      let
+        c = evalViaDefault {
+          enable = true;
+          ipmiMetrics = {
+            enable = true;
+            package = stubPkg;
+          };
+        };
+        u = c.systemd.services.ipmi-metrics;
+        expected = lib.concatMapStringsSep " " lib.escapeShellArg [
+          (lib.getExe stubPkg)
+          "metrics"
+          "loop"
+          "/var/lib/node-exporter-textfile"
+          "60"
+        ];
+      in
+      failedAssertionMessages c == [ ]
+      && u.path == [ pkgs.ipmitool ]
+      && u.serviceConfig.ExecStart == expected
+    ) "expected the identical package-mode unit via nixosModules.default with nixbmc.enable = true")
+
+    # 9. Arch backend unaffected: it declares no systemd.services option and
+    # its own assertion behaviour is unchanged.
+    (check "ipmi-metrics: the Arch backend is unaffected and gains no systemd.services write"
+      (
+        let
+          c = evalArch { };
+        in
+        failedAssertionMessages c == [ ]
+        && c.nixbmc.archPackages == [ ]
+        # The Arch stub deliberately declares no systemd.services option, so a
+        # write there would already fail evaluation above; this guards the
+        # config shape against a future stub change silently accepting one.
+        && !(c ? systemd && c.systemd ? services)
+      )
+      "expected the Arch backend to stay free of any systemd.services write, with zero failed assertions and empty archPackages when unconfigured"
+    )
+  ];
+
+  ipmiFailed = builtins.filter (r: !r.ok) ipmiResults;
+  ipmiReport = lib.concatMapStringsSep "\n" (r: "  - ${r.name}: ${r.detail}") ipmiFailed;
 in
 {
   # Named, like nixwatch's own checks/default.nix -- `checks.<system>` is an attrset of
@@ -337,5 +575,21 @@ in
       throw ''
         nixbmc eval-tests FAILED (${toString (builtins.length failed)}/${toString (builtins.length results)}):
         ${report}
+      '';
+
+  ipmi-metrics-tests =
+    if ipmiFailed == [ ] then
+      pkgs.runCommand "nixbmc-ipmi-metrics-tests"
+        {
+          passedCount = toString (builtins.length ipmiResults);
+        }
+        ''
+          echo "all $passedCount nixbmc ipmi-metrics tests passed"
+          touch $out
+        ''
+    else
+      throw ''
+        nixbmc ipmi-metrics-tests FAILED (${toString (builtins.length ipmiFailed)}/${toString (builtins.length ipmiResults)}):
+        ${ipmiReport}
       '';
 }

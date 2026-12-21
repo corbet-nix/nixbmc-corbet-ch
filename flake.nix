@@ -41,6 +41,11 @@
       # NixOS backend — installs, via environment.systemPackages + boot.kernelModules.
       nixosModules.default = ./modules/nixos.nix;
 
+      # In-band IPMI sensors and event-log textfile metrics writer. Inert
+      # unless `nixbmc.ipmiMetrics.enable` is set; also imported (inert by
+      # default) by `nixosModules.default`.
+      nixosModules.ipmiMetrics = ./modules/ipmi-metrics.nix;
+
       # nixosModules.kvm lands once the exposure-model and bare-metal-vs-k3s
       # questions in the README are settled — building the module before that
       # would bake in a guess about where it runs and how it's reached.
@@ -63,6 +68,7 @@
           pkgs = pkgsFor system;
           inherit lib;
           nixosModule = self.nixosModules.default;
+          ipmiMetricsModule = self.nixosModules.ipmiMetrics;
           archModule = self.systemManagerModules.default;
         }
       );
