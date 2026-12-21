@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797667876,
-        "narHash": "sha256-6mlzMOxXJy7de+U1/1bpwz6QU5uTdkklT5rsTOe2Hb4=",
+        "lastModified": 1797754255,
+        "narHash": "sha256-rQcyxccaBShaOwpLWM7+kq6OaCA9uuv4QV04jIp+7cw=",
         "ref": "refs/heads/main",
-        "rev": "5db9183ac95624b284b07c42f0eff48c1269ae6c",
-        "revCount": 8,
+        "rev": "4186b33419f6ea901ab71e4a6e65e4b5df114472",
+        "revCount": 10,
         "type": "git",
         "url": "https://forge.corbet.ch/corbet-libre/cspd.git"
       },
