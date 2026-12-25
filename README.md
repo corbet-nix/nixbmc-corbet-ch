@@ -39,7 +39,7 @@ The flake supports `x86_64-linux` and `aarch64-linux`.
 ```nix
 # flake.nix (consumer side)
 {
-  inputs.nixbmc.url = "git+https://git.corbet.ch/corbet-nix/nixbmc-corbet-ch?allRefs=1";
+  inputs.nixbmc.url = "git+https://git.corbet.ch/corbet-nix/nixbmc?allRefs=1";
 
   outputs = { self, nixpkgs, nixbmc, ... }: {
     nixosConfigurations.host-a = nixpkgs.lib.nixosSystem {
